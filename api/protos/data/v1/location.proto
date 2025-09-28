@@ -1,0 +1,27 @@
+syntax="proto3";
+
+package iot.data.v1;
+
+message RegisteredDevice {
+    string deviceid = 1;
+    string tenantgroupuid = 2;
+    int32 parserid = 3;
+    int32 devicetypeid = 4;
+}
+
+message DeviceDataRequest {
+    // device info
+   RegisteredDevice registered_device=1;
+   // published data
+   bytes data = 2;
+}
+
+message DeviceDataResponse {
+    bool sucess=1;
+    string error=2;
+}
+
+service DataService {
+    rpc PublishDeviceData(DeviceDataRequest) returns (DeviceDataResponse);
+}
+

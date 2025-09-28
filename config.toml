@@ -1,0 +1,16 @@
+[server]
+address = "localhost:8090"
+read_buffer_size = 4096
+idle_timeout_secs = 20
+max_clients = 100000
+
+[events]
+channel_capacity = 100
+
+[logging]
+level = "info"
+format = "json"
+
+[iot-hub-service]
+address = "localhost:9011"
+

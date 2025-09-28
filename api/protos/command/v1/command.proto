@@ -1,0 +1,28 @@
+syntax="proto3";
+
+import "google/protobuf/empty.proto";
+import "api/protos/common/v1/types.proto";
+
+message StreamCommandsResponse {
+    iot.common.v1.RegisteredDevice reg_data=1;
+}
+
+message GetCommandRequest {
+    string device_id=1;
+    Command Command=2;
+}
+
+message Command {
+    string device_id=1;
+    string data=2;
+}
+
+message GetCommandsResponse {
+    iot.common.v1.RegisteredDevice registered_device=1;
+    repeated Command commands=2;
+}
+
+service CommandService {
+    rpc StreamCommands(google.protobuf.Empty) returns (stream GetCommandsResponse);
+    rpc GetCommands(GetCommandRequest) returns (GetCommandsResponse);
+}
