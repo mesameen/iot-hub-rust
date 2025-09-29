@@ -24,13 +24,24 @@ pub mod iot {
             tonic::include_proto!("iot.data.v1");
         }
     }
+
+    pub mod command {
+        pub mod v1 {
+            tonic::include_proto!("iot.command.v1");
+        }
+    }
 }
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = config::get_config();
-
-    let server = Arc::new(service::IotServer::new());
+    // let iot_hub_service_conn_pool = grpc::IotHubServiceConnPool::new(
+    //     &config.iot_hub_service.address,
+    //     config.iot_hub_service.no_of_connections,
+    // )
+    // .await?;
+    let iot_hub_service = Arc::new(grpc::service::new_iothubservice().await?);
+    let server = Arc::new(service::IotServer::new(iot_hub_service));
     let shutdown_notify = Arc::new(Notify::new());
 
     // Listen for ctrl_c and notify all tasks
@@ -55,7 +66,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // starting the server
-    // TODO: Configurable server address
     server
         .start(&config.server.address, shutdown_notify.clone())
         .await?;

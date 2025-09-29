@@ -1,20 +1,17 @@
-# README #
-
-This README would normally document whatever steps are necessary to get your application up and running.
+# IOT-HUB #
 
 ### What is this repository for? ###
 
-* Quick summary
-* Version
+The IoT Hub acts as the central gateway for IoT devices to communicate with backend services. It handles device authentication, connection management, and message routing.
+* v1
 * [Learn Markdown](https://bitbucket.org/tutorials/markdowndemo)
 
 ### How do I get set up? ###
 
-* Summary of set up
-* Configuration
-* Dependencies
-* Database configuration
-* How to run tests
+* `make run` to run app locally
+* `config.toml` update the configuration
+* `iot-hub-service` depends on the grpc service
+* `make test` to run test cases
 * Deployment instructions
 
 ### Contribution guidelines ###
@@ -25,5 +22,4 @@ This README would normally document whatever steps are necessary to get your app
 
 ### Who do I talk to? ###
 
-* Repo owner or admin
-* Other community or team contact
+* sandeep.meenuga@wiot360.com

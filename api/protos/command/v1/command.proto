@@ -1,5 +1,7 @@
 syntax="proto3";
 
+package iot.command.v1;
+
 import "google/protobuf/empty.proto";
 import "api/protos/common/v1/types.proto";
 

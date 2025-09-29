@@ -7,7 +7,7 @@ use tokio::{
     sync::{Mutex, Notify, RwLock, mpsc},
 };
 
-use crate::config;
+use crate::{config, grpc};
 use crate::{constants, parsers, service::client};
 
 enum Action {
@@ -27,16 +27,19 @@ pub struct IotServer {
     clients: Arc<RwLock<HashMap<String, Arc<client::IotClient>>>>,
     events_rec: Arc<Mutex<Option<mpsc::Receiver<ConnectionEvent>>>>, // reciever for connection events
     events_send: mpsc::Sender<ConnectionEvent>,                      // sender for connection events
+    iot_hub_service: Arc<Box<dyn grpc::service::IotHubServiceRepo>>,
 }
 
 impl IotServer {
-    pub fn new() -> Self {
+    pub fn new(iot_hub_service: Arc<Box<dyn grpc::service::IotHubServiceRepo>>) -> Self {
+        // pub fn new() -> Self {
         // TODO: Buffere size should be configurable and choose wisely
         let (events_send, events_rec) = mpsc::channel(100);
         IotServer {
             clients: Arc::new(RwLock::new(HashMap::new())),
             events_rec: Arc::new(Mutex::new(Some(events_rec))),
             events_send,
+            iot_hub_service,
         }
     }
     pub async fn start(
@@ -65,6 +68,7 @@ impl IotServer {
                 }
                 _ = notify.notified() => {
                     println!("shutting down server");
+                    self.cleanup().await;
                     break
                 }
             }
@@ -126,6 +130,7 @@ impl IotServer {
                                 };
                                 println!("[{}] authenticated", device_id);
                                 // TODO: Authenticate the device
+                                self.iot_hub_service.authenticate_device(device_id.clone()).await?;
                                 is_authenticated = true;
                             } else {
                                 // TODO: Process the other messages like (heartbeat, data, etc)
@@ -215,5 +220,8 @@ impl IotServer {
                 }
             }
         }
+    }
+    pub async fn cleanup(&self) {
+        let _ = self.iot_hub_service.cleanup().await;
     }
 }
