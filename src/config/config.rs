@@ -1,3 +1,5 @@
+use std::str;
+
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize, Clone)]
@@ -20,8 +22,17 @@ pub struct LoggingConfig {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct IotHubServiceConfig {
+    pub address: String,
+    pub no_of_connections: usize,
+    pub pool_enabled: bool,
+    pub is_local: bool,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct AppConfig {
     pub server: ServerConfig,
     pub events: EventsConfig,
     pub logging: LoggingConfig,
+    pub iot_hub_service: IotHubServiceConfig,
 }

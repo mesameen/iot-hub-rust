@@ -11,6 +11,8 @@ channel_capacity = 100
 level = "info"
 format = "json"
 
-[iot-hub-service]
-address = "localhost:9011"
-
+[iot_hub_service]
+address = "http://localhost:9011"
+no_of_connections = 1
+pool_enabled = false
+is_local = false

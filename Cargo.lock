@@ -619,6 +619,7 @@ name = "iot-hub"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-trait",
  "chrono",
  "config",
  "figment",
@@ -633,7 +634,6 @@ dependencies = [
  "tonic",
  "tonic-prost",
  "tonic-prost-build",
- "tower",
 ]
 
 [[package]]

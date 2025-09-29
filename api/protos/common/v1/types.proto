@@ -8,3 +8,9 @@ message RegisteredDevice {
     int32 parserid = 3;
     int32 devicetypeid = 4;
 }
+
+message HealthCheckRequest {}
+
+message HealthCheckResponse {
+    bool ok = 1;
+}
