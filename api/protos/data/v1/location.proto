@@ -1,17 +1,11 @@
 syntax="proto3";
 
 package iot.data.v1;
-
-message RegisteredDevice {
-    string deviceid = 1;
-    string tenantgroupuid = 2;
-    int32 parserid = 3;
-    int32 devicetypeid = 4;
-}
+import "api/protos/common/v1/types.proto";
 
 message DeviceDataRequest {
     // device info
-   RegisteredDevice registered_device=1;
+   iot.common.v1.RegisteredDevice registered_device=1;
    // published data
    bytes data = 2;
 }

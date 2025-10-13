@@ -1,67 +1,19 @@
 use crate::{
     config,
-    grpc::IotHubServiceConnPool,
-    iot::{auth::v1::DeviceAuthRequest, common::v1::RegisteredDevice},
+    grpc::{IotHubServiceConnPool, IotHubServiceRepo},
+    iot::{auth::v1::DeviceAuthRequest, common::v1::RegisteredDevice, data::v1::DeviceDataRequest},
 };
+use anyhow::{Result, anyhow};
 use async_trait::async_trait;
 use std::error::Error;
 use tonic::Request;
-
-#[async_trait]
-pub trait IotHubServiceRepo: Send + Sync {
-    async fn authenticate_device(
-        &self,
-        device_id: String,
-    ) -> Result<RegisteredDevice, Box<dyn Error>>;
-    async fn cleanup(&self) -> Result<(), Box<dyn Error>>;
-}
-
-pub async fn new_iothubservice() -> Result<Box<dyn IotHubServiceRepo>, Box<dyn Error>> {
-    let conf = config::get_config();
-    if conf.iot_hub_service.is_local {
-        let repo = IotHubServiceLocalImpl::new().await?;
-        return Ok(Box::new(repo));
-    } else {
-        // TODO: handle the connection based on the config
-        // if conf.iot_hub_service.pool_enabled {
-        // } else {
-        // }
-        let repo = IotHubServiceImpl::new().await?;
-        return Ok(Box::new(repo));
-    }
-    // Err("Hello wait".into())
-}
-
-#[derive(Debug, Default)]
-pub struct IotHubServiceLocalImpl;
-
-impl IotHubServiceLocalImpl {
-    async fn new() -> Result<Self, Box<dyn Error>> {
-        Ok(Self)
-    }
-}
-
-#[async_trait]
-impl IotHubServiceRepo for IotHubServiceLocalImpl {
-    async fn authenticate_device(
-        &self,
-        device_id: String,
-    ) -> Result<RegisteredDevice, Box<dyn Error>> {
-        Ok(RegisteredDevice {
-            ..Default::default()
-        })
-    }
-    async fn cleanup(&self) -> Result<(), Box<dyn Error>> {
-        Ok(())
-    }
-}
 
 pub struct IotHubServiceImpl {
     pool: IotHubServiceConnPool,
 }
 
 impl IotHubServiceImpl {
-    async fn new() -> Result<Self, Box<dyn Error>> {
+    pub async fn new() -> Result<Self, Box<dyn Error>> {
         let conf = config::get_config();
         let iot_hub_service_conn_pool = IotHubServiceConnPool::new(
             &conf.iot_hub_service.address,
@@ -76,16 +28,14 @@ impl IotHubServiceImpl {
 
 #[async_trait]
 impl IotHubServiceRepo for IotHubServiceImpl {
-    async fn authenticate_device(
-        &self,
-        device_id: String,
-    ) -> Result<RegisteredDevice, Box<dyn Error>> {
+    async fn authenticate_device(&self, device_id: String) -> Result<RegisteredDevice> {
         // Get a client from pool or return an error if none available
         let mut conn = self
             .pool
             .get_auth_client()
             .await
-            .ok_or_else(|| "Failed to get auth client from pool")?;
+            .ok_or_else(|| anyhow!("Failed to get auth client from pool"))?;
+
         // Make an authentication request and wait for response
         let response = conn
             .authenticate_device(Request::new(DeviceAuthRequest {
@@ -96,12 +46,23 @@ impl IotHubServiceRepo for IotHubServiceImpl {
         let device = response
             .into_inner()
             .registered_device
-            .ok_or_else(|| "Device not found in response")?;
+            .ok_or_else(|| anyhow!("Device not found in response"))?;
 
         Ok(device)
     }
-    async fn cleanup(&self) -> Result<(), Box<dyn Error>> {
+    async fn cleanup(&self) -> Result<()> {
         self.pool.cleanup().await;
+        Ok(())
+    }
+    async fn publish_device_data(&self, req: DeviceDataRequest) -> Result<()> {
+        // Get a client from pool or return an error if none available
+        let mut conn = self
+            .pool
+            .get_data_client()
+            .await
+            .ok_or_else(|| anyhow!("Failed to get data client from pool"))?;
+        // Make an authentication request and wait for response
+        let response = conn.publish_device_data(Request::new(req)).await?;
         Ok(())
     }
 }

@@ -1,5 +1,5 @@
 pub mod jimiiot;
 pub mod parser;
-pub mod traits;
 
-pub use traits::Manager;
+pub use jimiiot::*;
+pub use parser::*;

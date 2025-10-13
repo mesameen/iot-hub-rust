@@ -8,13 +8,16 @@ use tokio::{
 };
 use tracing::{error, info};
 
-use crate::{config, grpc};
+use crate::{
+    config, constants::DeviceDataType, grpc::IotHubServiceRepo, iot::data::v1::DeviceDataRequest,
+    util,
+};
 use crate::{constants, parsers, service::client};
 
 enum Action {
-    connected,
-    disconnected,
-    active,
+    Connected,
+    Disconnected,
+    Active,
 }
 
 pub struct ConnectionEvent {
@@ -28,11 +31,11 @@ pub struct IotServer {
     clients: Arc<RwLock<HashMap<String, Arc<client::IotClient>>>>,
     events_rec: Arc<Mutex<Option<mpsc::Receiver<ConnectionEvent>>>>, // reciever for connection events
     events_send: mpsc::Sender<ConnectionEvent>,                      // sender for connection events
-    iot_hub_service: Arc<Box<dyn grpc::service::IotHubServiceRepo>>,
+    iot_hub_service: Arc<Box<dyn IotHubServiceRepo>>,
 }
 
 impl IotServer {
-    pub fn new(iot_hub_service: Arc<Box<dyn grpc::service::IotHubServiceRepo>>) -> Self {
+    pub fn new(iot_hub_service: Arc<Box<dyn IotHubServiceRepo>>) -> Self {
         // pub fn new() -> Self {
         // TODO: Buffere size should be configurable and choose wisely
         let (events_send, events_rec) = mpsc::channel(100);
@@ -83,19 +86,17 @@ impl IotServer {
         notify: Arc<Notify>,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let conf = config::get_config();
-        let mut buf = vec![0u8; 4096];
+        let mut buf = vec![0u8; 4096]; // TODO: configure the buffer size read from device
         let mut is_authenticated = false;
         let mut device_id = client_addr.to_string(); // until retrieves device id from data keeps the ip address as device id
 
         let (mut reader, writer) = stream.into_split();
-        let iot_client = Arc::new(client::IotClient {
-            device_id: client_addr.to_string(),
-            addr: client_addr.to_string(),
-            writer: Arc::new(Mutex::new(writer)),
-        });
-
+        let writer = Arc::new(Mutex::new(writer));
+        // For continuous listening for data
         loop {
+            // blocks until new data pushed by device, connection close, or if there is any error
             tokio::select! {
+                // some data sent by device
                 n = reader.read(&mut buf) => {
                     match n {
                         Ok(0) => { // EOF from client
@@ -106,12 +107,12 @@ impl IotServer {
                         },
                         Ok(n) => { // got data
                             let data = &buf[..n];
-                            info!("[{}] {} {:0X?}", device_id, constants::DATA_RECIEVED_ARROW, data);
+                            info!("[{}] {} {:0X?}", device_id, constants::DATA_RECIEVED_ARROW, util::encode_hex(data));
                             // if it is not authenticated retrieve the device id and authenticate
                             if !is_authenticated {
                                 // getting the parser type
                                 let parser = match parsers::parser::get_parser_type(data){
-                                    Ok(val) => val,
+                                    Ok(val) => Arc::new(val),
                                     Err(e) => {
                                         error!("getting parser type failed for device id: {}. Error: {}", device_id, e);
                                         break
@@ -121,7 +122,6 @@ impl IotServer {
                                 match parser.get_device_id(data) {
                                     Ok(val) => {
                                         device_id = val.clone();
-                                        self.connect_client(device_id.clone(), Arc::clone(&iot_client)).await;
                                     },
                                     Err(e) => {
                                         error!("Failed to get device id: {}", e);
@@ -130,12 +130,62 @@ impl IotServer {
                                     }
                                 };
                                 info!("[{}] authenticated", device_id);
-                                // TODO: Authenticate the device
-                                self.iot_hub_service.authenticate_device(device_id.clone()).await?;
+                                // Authenticating the device if there is any issue no need to proceed
+                                let device = self.iot_hub_service.authenticate_device(device_id.clone()).await?;
+                                // giving the details required to create cache the client
+                                let iot_client = Arc::new(client::IotClient {
+                                    device_id: device_id.clone(),
+                                    addr: client_addr.to_string(),
+                                    writer: Arc::clone(&writer),
+                                    parser: parser.clone(),
+                                    device,
+                                });
+                                // caching the client once authenticated
+                                self.connect_client(device_id.clone(), Arc::clone(&iot_client)).await;
                                 is_authenticated = true;
                             } else {
-                                // TODO: Process the other messages like (heartbeat, data, etc)
-
+                                // Process the other messages like (login, heartbeat, loation data, etc)
+                                let clients = self.clients.read().await;
+                                // if client doesn' exists in cache, disconnect
+                                let Some(client) = clients.get(&device_id).cloned() else {
+                                    error!("[{}] device isn't presents in cache", device_id);
+                                    break;
+                                };
+                                info!("cleint device_id : {}", client.device.deviceid);
+                                match client.parser.get_data_type(device_id.clone(), data) {
+                                    Ok(data_type) => match data_type {
+                                            // this case data has to be sent for parsing and some devices expects ACK need to handle
+                                            DeviceDataType::LocationData => {
+                                                info!("it's a location data: {}", client.device.deviceid);
+                                                // Publishing the location data for parsing
+                                                match self.iot_hub_service.publish_device_data(DeviceDataRequest{
+                                                    registered_device: Some(client.device.clone()),
+                                                    data: data.to_vec(),
+                                                    ..Default::default()
+                                                }).await {
+                                                    Ok(res) => {
+                                                    },
+                                                    Err(e) => {
+                                                        error!("[{}] failed to publish location data to iot-hub-service", device_id);
+                                                    }
+                                                };
+                                            },
+                                            // this case parse the command response data and publish it for further processing
+                                            DeviceDataType::CommandResponse => {
+                                                info!("It's command response data");
+                                            },
+                                            DeviceDataType::Heartbeat => {
+                                                info!("It's heartbeat data");
+                                            },
+                                            DeviceDataType::Login => {
+                                                info!("It's login data");
+                                            },
+                                        }
+                                    Err(_) => {
+                                        error!("[{}] sent un supported data type. Data: {:0X?}", device_id, data);
+                                        continue;
+                                    }
+                                }
                             }
                         },
                         Err(e) => { // read failure
@@ -145,11 +195,13 @@ impl IotServer {
                         }
                     }
                 }
+                // If no data for the cofigured interval from device
                 _ = tokio::time::sleep(Duration::from_secs(conf.server.idle_timeout_secs)) => {
                     info!("[{}] is idle for too long, disconnecting", device_id);
                     self.disconnect_client(device_id.clone(), "idle timeout".to_string()).await;
                     break
                 },
+                // shutdown signal recieved
                 _ = notify.notified() => {
                     info!("server stopping, shutting down handler");
                     self.disconnect_client(device_id.clone(), "server shutdown".to_string()).await;
@@ -166,7 +218,7 @@ impl IotServer {
         drop(clients); // releasing the lock early
         let event = ConnectionEvent {
             device_id,
-            action: Action::connected,
+            action: Action::Connected,
             reason: "client connected".to_string(),
             time: chrono::Utc::now(),
         };
@@ -182,7 +234,7 @@ impl IotServer {
             // Publish the disconnection event
             let event = ConnectionEvent {
                 device_id,
-                action: Action::disconnected,
+                action: Action::Disconnected,
                 reason,
                 time: chrono::Utc::now(),
             };
@@ -202,13 +254,13 @@ impl IotServer {
                 event = events.recv() => {
                     if let Some(e) = event {
                         match e.action {
-                            Action::active => {
+                            Action::Active => {
                                 // TODO: mark it as active
                             },
-                            Action::connected => {
+                            Action::Connected => {
                                 info!("[{}] connected", e.device_id)
                             },
-                            Action::disconnected => {
+                            Action::Disconnected => {
                                 info!("[{}] disconnected due to {}", e.device_id, e.reason);
                             },
                         }

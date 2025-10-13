@@ -11,6 +11,7 @@ pub fn init() {
             .unwrap_or_else(|_| EnvFilter::new(&conf.logging.level));
         let subscriber = fmt()
             .with_env_filter(filter)
+            .with_target(false)
             // .with_line_number(true)
             // .with_file(true)
             .finish();

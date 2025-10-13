@@ -1,37 +1,55 @@
 use anyhow::{Result, anyhow};
 
-use crate::parsers::traits::Manager;
-pub struct Parser;
+use crate::{
+    constants::{self, DeviceDataType},
+    parsers::Manager,
+};
 
-const JIMIIOT_LOGIN_IDENTIFIER: u8 = 0;
-const JIMIIOT_HEARTBEAT_IDENTIFIER: u8 = 0;
-const JIMIIOT_LOCATION_DATA_IDENTIFIER: u8 = 0;
-const JIMIIOT_LOCATION_CMD_RESPONSE_IDENTIFIER: u8 = 0;
+#[derive(Clone)]
+pub struct JimiIOTParser;
 
-impl Parser {
+// ProtocolNumbers (4th) defines type of the event
+// login event
+// Device Request: 	78 78 11 [01] 07 52 53 36 78 90 02 42 70 00 32 01 00 05 12 79 0D 0A
+// Server Response:	78 78 05 [01] 00 05 9F F8 0D 0A
+const JIMIIOT_LOGIN_IDENTIFIER: u8 = 0x01;
+// Heartbeat event
+// Device Request: 	78 78 0A [13] 40 04 04 00 01 00 0F DC EE 0D 0A
+// Server Response: 78 78 05 [13] 01 00 E1 A0 0D 0A
+const JIMIIOT_HEARTBEAT_IDENTIFIER: u8 = 0x13;
+// Location packet
+// Device Request: 79 79 01 [A9] 38 18 01 04 02 37 32 CB 02 6C 15 .....
+// Server Response: NA
+const JIMIIOT_LOCATION_DATA_IDENTIFIER: u8 = 0xA9;
+// Command sent by server to the device
+// Server Sent :   78 78 20 [80] 18 00 00 00 00 53 4f 53 2c ...
+// Device Respond: 79 79 00 9D [21] 00 00 00 00 01 42 ...
+const JIMIIOT_CMD_RESPONSE_IDENTIFIER: u8 = 0x80;
+
+impl JimiIOTParser {
     pub fn new() -> Self {
-        Parser
+        Self
     }
 }
 
-impl Manager for Parser {
+impl Manager for JimiIOTParser {
     fn get_device_id(&self, data: &[u8]) -> Result<String> {
         Ok("862476052991345".to_string()) // TODO: retrieve actual device id
     }
     fn check_crc(&self, data: &[u8]) -> Result<bool> {
         Ok(true) // TODO: check crc by comparing the data
     }
-    fn get_data_type(&self, device_id: String, data: &[u8]) -> Result<String> {
-        if data[3] == JIMIIOT_LOGIN_IDENTIFIER {
-            Ok("HEARTBEAT".to_string())
-        } else if data[3] == JIMIIOT_HEARTBEAT_IDENTIFIER {
-            Ok("LOCATION_DATA".to_string())
-        } else if data[3] == JIMIIOT_LOCATION_DATA_IDENTIFIER {
-            Ok("LOGIN_DATA".to_string())
-        } else if data[3] == JIMIIOT_LOCATION_CMD_RESPONSE_IDENTIFIER {
-            Ok("COMMAND_RESPONSE".to_string())
-        } else {
-            Err(anyhow!("[{}] (JimiIOT) unknown data identifier", device_id))
+    fn get_data_type(&self, device_id: String, data: &[u8]) -> Result<constants::DeviceDataType> {
+        match data[3] {
+            JIMIIOT_LOGIN_IDENTIFIER => Ok(DeviceDataType::Login),
+            JIMIIOT_HEARTBEAT_IDENTIFIER => Ok(DeviceDataType::Heartbeat),
+            JIMIIOT_LOCATION_DATA_IDENTIFIER => Ok(DeviceDataType::LocationData),
+            JIMIIOT_CMD_RESPONSE_IDENTIFIER => Ok(DeviceDataType::CommandResponse),
+            _ => Err(anyhow!(
+                "[{}] (JimiIOT) unknown data sent. Data: {:?}",
+                device_id,
+                data
+            )),
         }
     }
 }

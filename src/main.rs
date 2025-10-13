@@ -2,12 +2,15 @@ use std::sync::Arc;
 
 use tokio::{signal, sync::Notify};
 
+use crate::grpc::new_iothubservice;
+
 mod config;
 mod constants;
 mod grpc;
 mod logger;
 mod parsers;
 mod service;
+mod util;
 
 pub mod iot {
     pub mod auth {
@@ -37,7 +40,7 @@ pub mod iot {
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = config::get_config();
     let _ = logger::init();
-    let iot_hub_service = Arc::new(grpc::service::new_iothubservice().await?);
+    let iot_hub_service = Arc::new(new_iothubservice().await?);
     let server = Arc::new(service::IotServer::new(iot_hub_service));
     let shutdown_notify = Arc::new(Notify::new());
 
