@@ -7,6 +7,12 @@ message RegisteredDevice {
     string tenantgroupuid = 2;
     int32 parserid = 3;
     int32 devicetypeid = 4;
+    repeated Command commands = 5;
+}
+
+message Command {
+    string device_id=1;
+    string data=2;
 }
 
 message HealthCheckRequest {}

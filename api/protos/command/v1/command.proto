@@ -11,17 +11,12 @@ message StreamCommandsResponse {
 
 message GetCommandRequest {
     string device_id=1;
-    Command Command=2;
-}
-
-message Command {
-    string device_id=1;
-    string data=2;
+    iot.common.v1.Command Command=2;
 }
 
 message GetCommandsResponse {
     iot.common.v1.RegisteredDevice registered_device=1;
-    repeated Command commands=2;
+    repeated iot.common.v1.Command commands=2;
 }
 
 service CommandService {

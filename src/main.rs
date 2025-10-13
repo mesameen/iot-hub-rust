@@ -5,6 +5,7 @@ use tokio::{signal, sync::Notify};
 mod config;
 mod constants;
 mod grpc;
+mod logger;
 mod parsers;
 mod service;
 
@@ -35,11 +36,7 @@ pub mod iot {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = config::get_config();
-    // let iot_hub_service_conn_pool = grpc::IotHubServiceConnPool::new(
-    //     &config.iot_hub_service.address,
-    //     config.iot_hub_service.no_of_connections,
-    // )
-    // .await?;
+    let _ = logger::init();
     let iot_hub_service = Arc::new(grpc::service::new_iothubservice().await?);
     let server = Arc::new(service::IotServer::new(iot_hub_service));
     let shutdown_notify = Arc::new(Notify::new());

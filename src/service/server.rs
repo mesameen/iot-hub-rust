@@ -6,6 +6,7 @@ use tokio::{
     net::{TcpListener, TcpStream},
     sync::{Mutex, Notify, RwLock, mpsc},
 };
+use tracing::{error, info};
 
 use crate::{config, grpc};
 use crate::{constants, parsers, service::client};
@@ -48,10 +49,10 @@ impl IotServer {
         notify: Arc<Notify>,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let listener = TcpListener::bind(addr).await.map_err(|e| {
-            println!("failed to start the listener. Error: {}", e);
+            error!("failed to start the listener. Error: {}", e);
             e
         })?;
-        println!("Iot server listening on: {addr}");
+        info!("Iot server listening on: {addr}");
 
         loop {
             // Waits for either new connection request or shutdown signal
@@ -61,13 +62,13 @@ impl IotServer {
                     let server_clone = Arc::clone(&self);
                     tokio::spawn(async move {
                         if let Err(e) = server_clone.handle_conn(stream, client_addr, notif_clone).await {
-                            println!("Error in handling connection: {}", e)
+                            error!("Error in handling connection: {}", e)
                         }
                     }
                 );
                 }
                 _ = notify.notified() => {
-                    println!("shutting down server");
+                    info!("shutting down server");
                     self.cleanup().await;
                     break
                 }
@@ -98,21 +99,21 @@ impl IotServer {
                 n = reader.read(&mut buf) => {
                     match n {
                         Ok(0) => { // EOF from client
-                            println!("Device {} disconnected", device_id);
+                            info!("Device {} disconnected", device_id);
                             // removing client conn from cache
                             self.disconnect_client(device_id.clone(), "client disconnected".to_string()).await;
                             break;
                         },
                         Ok(n) => { // got data
                             let data = &buf[..n];
-                            println!("[{}] {} {:0X?}", device_id, constants::DATA_RECIEVED_ARROW, data);
+                            info!("[{}] {} {:0X?}", device_id, constants::DATA_RECIEVED_ARROW, data);
                             // if it is not authenticated retrieve the device id and authenticate
                             if !is_authenticated {
                                 // getting the parser type
                                 let parser = match parsers::parser::get_parser_type(data){
                                     Ok(val) => val,
                                     Err(e) => {
-                                        println!("getting parser type failed for device id: {}. Error: {}", device_id, e);
+                                        error!("getting parser type failed for device id: {}. Error: {}", device_id, e);
                                         break
                                     }
                                 };
@@ -123,33 +124,34 @@ impl IotServer {
                                         self.connect_client(device_id.clone(), Arc::clone(&iot_client)).await;
                                     },
                                     Err(e) => {
-                                        println!("Failed to get device id: {}", e);
+                                        error!("Failed to get device id: {}", e);
                                         self.disconnect_client(device_id.clone(), "invalid device_id".to_string()).await;
                                         break
                                     }
                                 };
-                                println!("[{}] authenticated", device_id);
+                                info!("[{}] authenticated", device_id);
                                 // TODO: Authenticate the device
                                 self.iot_hub_service.authenticate_device(device_id.clone()).await?;
                                 is_authenticated = true;
                             } else {
                                 // TODO: Process the other messages like (heartbeat, data, etc)
+
                             }
                         },
                         Err(e) => { // read failure
-                            println!("Failed to read data from {}, Error: {}", client_addr, e);
+                            error!("Failed to read data from {}, Error: {}", client_addr, e);
                             self.disconnect_client(device_id.clone(), "reading data from device connection failed".to_string()).await;
                             break;
                         }
                     }
                 }
                 _ = tokio::time::sleep(Duration::from_secs(conf.server.idle_timeout_secs)) => {
-                    println!("[{}] is idle for too long, disconnecting", device_id);
+                    info!("[{}] is idle for too long, disconnecting", device_id);
                     self.disconnect_client(device_id.clone(), "idle timeout".to_string()).await;
                     break
                 },
                 _ = notify.notified() => {
-                    println!("server stopping, shutting down handler");
+                    info!("server stopping, shutting down handler");
                     self.disconnect_client(device_id.clone(), "server shutdown".to_string()).await;
                     break
                 }
@@ -204,10 +206,10 @@ impl IotServer {
                                 // TODO: mark it as active
                             },
                             Action::connected => {
-                                println!("[{}] connected", e.device_id)
+                                info!("[{}] connected", e.device_id)
                             },
                             Action::disconnected => {
-                                println!("[{}] disconnected due to {}", e.device_id, e.reason);
+                                info!("[{}] disconnected due to {}", e.device_id, e.reason);
                             },
                         }
                     } else {
@@ -215,7 +217,7 @@ impl IotServer {
                     }
                 }
                 _ = shutdown_notify.notified() => {
-                    println!("[EVENT] Shutting down connection event listener");
+                    info!("[EVENT] Shutting down connection event listener");
                     break;
                 }
             }

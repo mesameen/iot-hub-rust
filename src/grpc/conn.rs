@@ -10,6 +10,7 @@ use tokio::{
     sync::{Notify, RwLock},
     time,
 };
+use tracing::{error, info};
 
 use crate::iot::{
     auth::v1::auth_service_client::AuthServiceClient,
@@ -130,7 +131,7 @@ impl IotHubServiceConnPool {
                     self.check_and_reconnect().await;
                 }
                 _ = shutdown.notified() => {
-                    println!("Connection health checker shutting down gracefully");
+                    info!("Connection health checker shutting down gracefully");
                     // self.cleanup().await;
                     break;
                 }
@@ -143,7 +144,7 @@ impl IotHubServiceConnPool {
         let mut conns = self.connections.write().await;
         for conn in conns.iter_mut() {
             if !conn.check_health().await {
-                println!("Health check failed, reconnecting");
+                error!("Health check failed, reconnecting");
                 let _ = conn.reconnect().await;
             }
         }
@@ -153,6 +154,6 @@ impl IotHubServiceConnPool {
     pub async fn cleanup(&self) {
         let mut conns = self.connections.write().await;
         conns.clear();
-        println!("All IotHubService connections closed")
+        info!("All IotHubService connections closed")
     }
 }
