@@ -8,6 +8,7 @@ mod config;
 mod constants;
 mod grpc;
 mod logger;
+mod model;
 mod parsers;
 mod service;
 mod util;

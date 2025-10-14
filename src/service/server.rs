@@ -9,8 +9,7 @@ use tokio::{
 use tracing::{error, info};
 
 use crate::{
-    config, constants::DeviceDataType, grpc::IotHubServiceRepo, iot::data::v1::DeviceDataRequest,
-    util,
+    config, grpc::IotHubServiceRepo, iot::data::v1::DeviceDataRequest, model::DeviceDataType, util,
 };
 use crate::{constants, parsers, service::client};
 
@@ -111,7 +110,7 @@ impl IotServer {
                             // if it is not authenticated retrieve the device id and authenticate
                             if !is_authenticated {
                                 // getting the parser type
-                                let parser = match parsers::parser::get_parser_type(data){
+                                let parser = match parsers::repo::get_parser_type(data){
                                     Ok(val) => Arc::new(val),
                                     Err(e) => {
                                         error!("getting parser type failed for device id: {}. Error: {}", device_id, e);
@@ -152,7 +151,7 @@ impl IotServer {
                                     break;
                                 };
                                 info!("cleint device_id : {}", client.device.deviceid);
-                                match client.parser.get_data_type(device_id.clone(), data) {
+                                match client.parser.get_data_type(data) {
                                     Ok(data_type) => match data_type {
                                             // this case data has to be sent for parsing and some devices expects ACK need to handle
                                             DeviceDataType::LocationData => {
@@ -163,22 +162,47 @@ impl IotServer {
                                                     data: data.to_vec(),
                                                     ..Default::default()
                                                 }).await {
-                                                    Ok(res) => {
+                                                    Ok(_) => {
+                                                        info!("[{}] location data published", device_id);
                                                     },
                                                     Err(e) => {
                                                         error!("[{}] failed to publish location data to iot-hub-service", device_id);
                                                     }
                                                 };
+                                                if let Ok(ack) = client.parser.get_ack_response(&DeviceDataType::LocationData, data) {
+                                                    // sending ack to device
+                                                    client.send_to_device(&ack).await.unwrap_or_else(|e|{
+                                                        error!("[{}] failed to send ACK. Error: {}", device_id, e);
+                                                    });
+                                                }
                                             },
                                             // this case parse the command response data and publish it for further processing
                                             DeviceDataType::CommandResponse => {
                                                 info!("It's command response data");
+                                                if let Ok(ack) =  client.parser.get_ack_response(&DeviceDataType::CommandResponse,data) {
+                                                    // sending ack to device
+                                                    client.send_to_device(&ack).await.unwrap_or_else(|e|{
+                                                        error!("[{}] failed to send ACK. Error: {}", device_id, e);
+                                                    });
+                                                }
                                             },
                                             DeviceDataType::Heartbeat => {
                                                 info!("It's heartbeat data");
+                                                if let Ok(ack) = client.parser.get_ack_response(&DeviceDataType::Heartbeat,data) {
+                                                    // sending ack to device
+                                                    client.send_to_device(&ack).await.unwrap_or_else(|e|{
+                                                        error!("[{}] failed to send ACK. Error: {}", device_id, e);
+                                                    });
+                                                }
                                             },
                                             DeviceDataType::Login => {
                                                 info!("It's login data");
+                                                if let Ok(ack) = client.parser.get_ack_response(&DeviceDataType::Login,data) {
+                                                    // sending ack to device
+                                                    client.send_to_device(&ack).await.unwrap_or_else(|e|{
+                                                        error!("[{}] failed to send ACK. Error: {}", device_id, e);
+                                                    });
+                                                }
                                             },
                                         }
                                     Err(_) => {

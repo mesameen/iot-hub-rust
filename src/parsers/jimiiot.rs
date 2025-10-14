@@ -1,8 +1,8 @@
 use anyhow::{Result, anyhow};
 
 use crate::{
-    constants::{self, DeviceDataType},
-    parsers::Manager,
+    model::{self, DeviceDataType},
+    parsers::Repo,
 };
 
 #[derive(Clone)]
@@ -32,24 +32,48 @@ impl JimiIOTParser {
     }
 }
 
-impl Manager for JimiIOTParser {
+impl Repo for JimiIOTParser {
     fn get_device_id(&self, data: &[u8]) -> Result<String> {
         Ok("862476052991345".to_string()) // TODO: retrieve actual device id
     }
     fn check_crc(&self, data: &[u8]) -> Result<bool> {
         Ok(true) // TODO: check crc by comparing the data
     }
-    fn get_data_type(&self, device_id: String, data: &[u8]) -> Result<constants::DeviceDataType> {
+    fn get_data_type(&self, data: &[u8]) -> Result<model::DeviceDataType> {
         match data[3] {
             JIMIIOT_LOGIN_IDENTIFIER => Ok(DeviceDataType::Login),
             JIMIIOT_HEARTBEAT_IDENTIFIER => Ok(DeviceDataType::Heartbeat),
             JIMIIOT_LOCATION_DATA_IDENTIFIER => Ok(DeviceDataType::LocationData),
             JIMIIOT_CMD_RESPONSE_IDENTIFIER => Ok(DeviceDataType::CommandResponse),
-            _ => Err(anyhow!(
-                "[{}] (JimiIOT) unknown data sent. Data: {:?}",
-                device_id,
-                data
-            )),
+            _ => Err(anyhow!("unknown data sent")),
+        }
+    }
+    fn is_ack_required(&self, data_type: &model::DeviceDataType) -> bool {
+        match data_type {
+            DeviceDataType::Login | DeviceDataType::Heartbeat => true,
+            DeviceDataType::LocationData | DeviceDataType::CommandResponse => false,
+        }
+    }
+    fn get_ack_response(
+        &self,
+        data_type: &model::DeviceDataType,
+        input_data: &[u8],
+    ) -> Result<Vec<u8>> {
+        let response: Vec<u8> = Vec::new();
+        // if ack isn't required return immediately
+        if !self.is_ack_required(data_type) {
+            return Err(anyhow!("unsupported acknowledgemnt"));
+        }
+        match data_type {
+            DeviceDataType::Login => {
+                return Ok(response);
+            }
+            DeviceDataType::Heartbeat => {
+                return Ok(response);
+            }
+            _ => {
+                return Err(anyhow!("unsupported acknowledgemnt"));
+            }
         }
     }
 }
