@@ -13,8 +13,11 @@ test:
 check:
 	cargo check
 
-dockerbuild:
-	docker build -t $(IMAGE) .
-
 fmt:
 	cargo fmt
+
+dockerbuild:
+	docker build --build-arg APP_NAME=${APP_NAME} -t ${BINARY}:latest .
+
+dockerrun:
+	docker run -it --rm ${APP_NAME}:latest
