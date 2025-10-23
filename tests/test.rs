@@ -12,7 +12,7 @@ use tracing::{error, info};
 #[tokio::test]
 async fn main() -> Result<(), String> {
     let _ = tracing_subscriber::fmt::try_init();
-    let mut stream = match TcpStream::connect("localhost:8090").await {
+    let mut stream = match TcpStream::connect("localhost:8080").await {
         Ok(v) => {
             info!("sucessfully connected");
             v //return tcp stream
@@ -49,16 +49,7 @@ async fn main() -> Result<(), String> {
             }
         }
     });
-    let messages = vec![
-        // login
-        "787811010862476052991345803912C100023D2E0D0A",
-        // command response
-        "787811010868982050277151803619011020C8D70D0A",
-        // heartbeat
-        "78780A134004040001000FDC0EEE0D0A",
-        // location (long one)
-        "797901A938180104023732CB026C15D20C3989FA00D54400000381CC00000000247F000000000D63764CFF9E0001080868982050277151803619011020C8D70D0A",
-    ];
+    let messages = get_teltonika_msgs();
     for msg in messages {
         info!("Sending: {}", msg);
         let payload = match get_hex(msg) {
@@ -76,7 +67,7 @@ async fn main() -> Result<(), String> {
         sleep(Duration::from_secs(5)).await;
     }
     info!("Finished sending messages. Waiting to test idle timeout...");
-    sleep(Duration::from_secs(30)).await;
+    sleep(Duration::from_secs(40)).await;
 
     info!("Client exiting.");
     Ok(())
@@ -84,6 +75,30 @@ async fn main() -> Result<(), String> {
 
 fn get_hex(str: &str) -> Result<Vec<u8>, String> {
     hex::decode(str).map_err(|e| format!("Failed to decode hex string: {}", e))
+}
+
+fn get_jimi_msgs() -> Vec<&'static str> {
+    let msgs = vec![
+        // login
+        "787811010862476052991345803912C100023D2E0D0A",
+        // command response
+        "787811010868982050277151803619011020C8D70D0A",
+        // heartbeat
+        "78780A134004040001000FDC0EEE0D0A",
+        // location (long one)
+        "797901A938180104023732CB026C15D20C3989FA00D54400000381CC00000000247F000000000D63764CFF9E0001080868982050277151803619011020C8D70D0A",
+    ];
+    return msgs;
+}
+
+fn get_teltonika_msgs() -> Vec<&'static str> {
+    let msgs = vec![
+        // login
+        "000F383636393037303533333733343639",
+        // location (long one)
+        "000000000000023D8E060000019A0A5073A002000000000000000000000000000000004E000D000500EF0100F00000150500C800004502000500B5000000B6000000424B300043000000440000000200F10000A5A200100118C6E80001004E000000000000000000000000019A0A57805002000000000000000000000000000000004E000D000500EF0100F00000150500C800004502000500B5000000B6000000424B2B0043000000440000000200F10000A5A200100118C6E80001004E000000000000000000000000019A0B5CDA9002000000000000000000000000000000004E000D000500EF0100F00000150500C800004502000500B5000000B6000000424B180043000000440000000200F10000A5A200100118C6E80001004E000000000000000000000000019A0B5CFDB802000000000000000000000000000000004E000D000500EF0100F00000150500C800004502000500B5000000B6000000424B160043000000440000000200F10000A5A200100118C6E80001004E000000000000000000000000019A0B6035F002000000000000000000000000000000004E000D000500EF0100F00000150500C800004502000500B5000000B6000000424B0B0043000000440000000200F10000A5A200100118C6E80001004E000000000000000000000000019A0BB0D2A802000000000000000000000000000000004E000D000500EF0100F00000150500C800004502000500B5000000B6000000424B1F0043000000440000000200F10000A5A200100118C6E80001004E0000000000000000000006000037FD",
+    ];
+    return msgs;
 }
 
 async fn handle_server_message(data: &[u8], writer: &Arc<Mutex<OwnedWriteHalf>>) -> Result<()> {

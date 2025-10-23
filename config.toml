@@ -1,7 +1,11 @@
+[common]
+app_name = "iot-hub-rust"
+parser_type = "GENERIC"
+
 [server]
-address = "localhost:8090"
+address = "localhost:8080"
 read_buffer_size = 4096
-idle_timeout_secs = 20
+idle_timeout_secs = 30
 max_clients = 100000
 
 [events]

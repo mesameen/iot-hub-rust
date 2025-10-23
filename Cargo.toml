@@ -21,6 +21,7 @@ tonic-prost = "0.14.2"
 async-trait = "0.1.89"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+tokio-stream = "0.1.17"
 
 [build-dependencies]
 tonic-prost-build = "0.14.2"

@@ -106,11 +106,11 @@ impl IotServer {
                         },
                         Ok(n) => { // got data
                             let data = &buf[..n];
-                            info!("[{}] {} {:0X?}", device_id, constants::DATA_RECIEVED_ARROW, util::encode_hex(data));
                             // if it is not authenticated retrieve the device id and authenticate
                             if !is_authenticated {
+                                info!("[{}] {} {:0X?}", device_id, constants::DATA_RECIEVED_ARROW, util::encode_hex(data));
                                 // getting the parser type
-                                let parser = match parsers::repo::get_parser_type(data){
+                                let parser = match parsers::get_parser_type(data){
                                     Ok(val) => Arc::new(val),
                                     Err(e) => {
                                         error!("getting parser type failed for device id: {}. Error: {}", device_id, e);
@@ -141,6 +141,12 @@ impl IotServer {
                                 });
                                 // caching the client once authenticated
                                 self.connect_client(device_id.clone(), Arc::clone(&iot_client)).await;
+                                if let Ok(ack) = parser.get_ack_response(&DeviceDataType::Login, data) {
+                                    // sending ack to device
+                                    iot_client.send_to_device(&ack).await.unwrap_or_else(|e|{
+                                        error!("[{}] failed to send ACK. Error: {}", device_id, e);
+                                    });
+                                }
                                 is_authenticated = true;
                             } else {
                                 // Process the other messages like (login, heartbeat, loation data, etc)
@@ -150,29 +156,46 @@ impl IotServer {
                                     error!("[{}] device isn't presents in cache", device_id);
                                     break;
                                 };
-                                info!("cleint device_id : {}", client.device.deviceid);
+                                client.info(format!("{} {}", constants::DATA_RECIEVED_ARROW, util::encode_hex(data)));
+                                // Check the CRC whether expected the data is recieved or not if not publish it to Corrupted data
+                                match client.parser.check_crc(data) {
+                                    Ok(true) => {
+                                        client.debug(format!("recieved correct data verified with CRC"));
+                                    },
+                                    Ok(false) => {
+                                        client.error(format!("recieved corrupted data. invalid checksum"));
+                                        // TODO - need to send the corrupted data to iot-hub-service
+                                        continue;
+                                    }
+                                    Err(e) => {
+                                        client.error(format!("failed to check CRC. Error: {}", e));
+                                        continue;
+                                    }
+                                }
+                                // once CRC check fine, proceeding to handle the data
                                 match client.parser.get_data_type(data) {
                                     Ok(data_type) => match data_type {
                                             // this case data has to be sent for parsing and some devices expects ACK need to handle
                                             DeviceDataType::LocationData => {
-                                                info!("it's a location data: {}", client.device.deviceid);
-                                                // Publishing the location data for parsing
+                                                // Publishing the location data for parsing to iot-hub-service
                                                 match self.iot_hub_service.publish_device_data(DeviceDataRequest{
                                                     registered_device: Some(client.device.clone()),
                                                     data: data.to_vec(),
                                                     ..Default::default()
                                                 }).await {
                                                     Ok(_) => {
-                                                        info!("[{}] location data published", device_id);
+                                                        client.info("location data published to iot-hub-service".to_string());
                                                     },
                                                     Err(e) => {
-                                                        error!("[{}] failed to publish location data to iot-hub-service", device_id);
+                                                        // error!("[{}] failed to publish location data to iot-hub-service. Error: {}", device_id, e);
+                                                        client.error(format!("failed to publish location data to iot-hub-service. Error: {}", e));
                                                     }
                                                 };
+                                                // After publishing succesfully send ack if required so that we're confirming the device we've recieved the data
                                                 if let Ok(ack) = client.parser.get_ack_response(&DeviceDataType::LocationData, data) {
                                                     // sending ack to device
                                                     client.send_to_device(&ack).await.unwrap_or_else(|e|{
-                                                        error!("[{}] failed to send ACK. Error: {}", device_id, e);
+                                                        client.error(format!("failed to send ACK. Error: {}", e));
                                                     });
                                                 }
                                             },
@@ -187,7 +210,6 @@ impl IotServer {
                                                 }
                                             },
                                             DeviceDataType::Heartbeat => {
-                                                info!("It's heartbeat data");
                                                 if let Ok(ack) = client.parser.get_ack_response(&DeviceDataType::Heartbeat,data) {
                                                     // sending ack to device
                                                     client.send_to_device(&ack).await.unwrap_or_else(|e|{
@@ -196,7 +218,6 @@ impl IotServer {
                                                 }
                                             },
                                             DeviceDataType::Login => {
-                                                info!("It's login data");
                                                 if let Ok(ack) = client.parser.get_ack_response(&DeviceDataType::Login,data) {
                                                     // sending ack to device
                                                     client.send_to_device(&ack).await.unwrap_or_else(|e|{

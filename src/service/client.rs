@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use tokio::{io::AsyncWriteExt, net::tcp::OwnedWriteHalf, sync::Mutex};
-use tracing::info;
+use tracing::{debug, error, info};
 
-use crate::{constants, iot::common::v1::RegisteredDevice, parsers, util};
+use crate::{config, constants, iot::common::v1::RegisteredDevice, parsers, util};
 
 pub struct IotClient {
     pub device_id: String,                   // deviceid
@@ -15,6 +15,30 @@ pub struct IotClient {
 }
 
 impl IotClient {
+    pub fn info(&self, message: String) {
+        info!(
+            "[{}] ({}) {}",
+            self.device_id,
+            self.parser.get_parser_name(),
+            message
+        );
+    }
+    pub fn debug(&self, message: String) {
+        debug!(
+            "[{}] ({}) {}",
+            self.device_id,
+            self.parser.get_parser_name(),
+            message
+        );
+    }
+    pub fn error(&self, message: String) {
+        error!(
+            "[{}] ({}) {}",
+            self.device_id,
+            self.parser.get_parser_name(),
+            message
+        );
+    }
     pub async fn send_to_device(&self, data: &[u8]) -> Result<()> {
         // Lock the writer
         let mut writer = self.writer.lock().await;
@@ -22,8 +46,9 @@ impl IotClient {
         writer.write_all(data).await?;
         writer.flush().await?;
         info!(
-            "[{}] {} {}",
+            "[{}] ({}) {} {}",
             self.device_id,
+            self.parser.get_parser_name(),
             constants::DATA_SENT_ARROW,
             util::encode_hex(data)
         );

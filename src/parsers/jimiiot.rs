@@ -33,6 +33,9 @@ impl JimiIOTParser {
 }
 
 impl Repo for JimiIOTParser {
+    fn get_parser_name(&self) -> String {
+        return "JIMI IOT".to_string();
+    }
     fn get_device_id(&self, data: &[u8]) -> Result<String> {
         Ok("862476052991345".to_string()) // TODO: retrieve actual device id
     }

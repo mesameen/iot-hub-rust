@@ -2,6 +2,12 @@ use std::str;
 
 use serde::Deserialize;
 
+#[derive(Debug, Deserialize)]
+pub struct CommonConfig {
+    pub app_name: String,
+    pub parser_type: String,
+}
+
 #[derive(Debug, Deserialize, Clone)]
 pub struct ServerConfig {
     pub address: String,
@@ -31,6 +37,7 @@ pub struct IotHubServiceConfig {
 
 #[derive(Debug, Deserialize)]
 pub struct AppConfig {
+    pub common: CommonConfig,
     pub server: ServerConfig,
     pub events: EventsConfig,
     pub logging: LoggingConfig,

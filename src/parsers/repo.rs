@@ -1,13 +1,16 @@
 use anyhow::{Result, anyhow};
 
 use crate::{
-    constants, model,
+    config, constants, model,
     parsers::{self, *},
 };
 
 const JIMIIOT_PROTOCOL_IDENTIFIER_PREFIXES: &[u8; 2] = &[0x78, 0x78];
+const TELTONIKA_PROTOCOL_IDENTIFIER_PREFIXES: &[u8; 2] = &[0x00, 0x0F];
 
 pub trait Repo: Sync + Send {
+    // get_parser_name returns the parser name
+    fn get_parser_name(&self) -> String;
     // get_device_id returns deviceid string and error
     fn get_device_id(&self, data: &[u8]) -> Result<String>;
     // check_crc checks the data recieved over tcp is correct or not by comparing CRC
@@ -22,9 +25,20 @@ pub trait Repo: Sync + Send {
 
 // get_parser_type returns the parser implementation
 pub fn get_parser_type(data: &[u8]) -> Result<Box<dyn Repo>> {
-    // Jimi IOT Parser
-    if data.starts_with(JIMIIOT_PROTOCOL_IDENTIFIER_PREFIXES) {
-        return Ok(Box::new(JimiIOTParser::new()));
+    let conf = config::get_config();
+    match conf.common.parser_type.as_str() {
+        constants::PARSER_TYPE_TELTONIKA => Ok(Box::new(TeltonikaParser::new())),
+        constants::PARSER_TYPE_RUPTELA => Ok(Box::new(RuptelaParser::new())),
+        constants::PARSER_TYPE_GENERIC => {
+            // Jimi IOT Parser
+            if data.starts_with(JIMIIOT_PROTOCOL_IDENTIFIER_PREFIXES) {
+                return Ok(Box::new(JimiIOTParser::new()));
+            } else if data.starts_with(TELTONIKA_PROTOCOL_IDENTIFIER_PREFIXES) {
+                return Ok(Box::new(TeltonikaParser::new()));
+            } else {
+                return Err(anyhow!("unimplemented parser data recieved"));
+            }
+        }
+        other => Err(anyhow!("unsupported parser configured: {}", other)),
     }
-    Err(anyhow!("unsupported parser"))
 }
