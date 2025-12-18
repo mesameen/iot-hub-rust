@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: "{{ include "iot-hub.fullname" . }}-test-connection"
+  labels:
+    {{- include "iot-hub.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+spec:
+  containers:
+    - name: wget
+      image: busybox
+      command: ['wget']
+      args: ['{{ include "iot-hub.fullname" . }}:{{ .Values.service.port }}']
+  restartPolicy: Never

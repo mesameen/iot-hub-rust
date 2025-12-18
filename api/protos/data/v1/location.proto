@@ -8,6 +8,8 @@ message DeviceDataRequest {
    iot.common.v1.RegisteredDevice registered_device=1;
    // published data
    bytes data = 2;
+   // Listener data time
+   int64 listener_datetime_ms=3;
 }
 
 message DeviceDataResponse {

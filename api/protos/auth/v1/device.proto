@@ -4,12 +4,14 @@ package iot.auth.v1;
 import "api/protos/common/v1/types.proto";
 
 message DeviceAuthRequest {
-    string deviceid = 1;
+    string imei = 1;
+    string listener_name = 2;
 }
 
 message DeviceAuthResponse {
     bool success = 1;
     iot.common.v1.RegisteredDevice registered_device = 2;
+    repeated iot.common.v1.Command commands = 5;
 }
 
 service AuthService {

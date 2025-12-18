@@ -1,15 +1,17 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
 
 use tonic::{
     Request,
     transport::{Channel, Endpoint},
 };
 
-use tokio::{
-    select,
-    sync::{Notify, RwLock},
-    time,
-};
+use tokio::{select, sync::RwLock, time};
 use tracing::{error, info};
 
 use crate::iot::{
@@ -19,33 +21,16 @@ use crate::iot::{
 };
 
 #[derive(Clone)]
-struct IotHubServiceConn {
+pub struct IotHubServiceConn {
     channel: Channel,
     addr: String,
 }
 
 impl IotHubServiceConn {
     // Creates a new connection for the given address
-    async fn connect_async(addr: &str) -> Result<Self, tonic::transport::Error> {
+    pub async fn connect(addr: &str) -> Result<Self, tonic::transport::Error> {
         let channel = Endpoint::from_shared(addr.to_string())?
-            .connect_timeout(Duration::from_secs(5))
-            .tcp_keepalive(Some(Duration::from_secs(10)))
-            .connect()
-            .await?;
-        Ok(Self {
-            channel,
-            addr: addr.to_string(),
-        })
-    }
-    fn connect1(addr: &str) -> Result<Self, Box<dyn std::error::Error>> {
-        let rt = tokio::runtime::Runtime::new()?;
-        let client = rt.block_on(Self::connect_async(addr))?;
-        Ok(client)
-    }
-
-    // Creates a new connection for the given address
-    async fn connect(addr: &str) -> Result<Self, tonic::transport::Error> {
-        let channel = Endpoint::from_shared(addr.to_string())?
+            .concurrency_limit(1024)
             .connect_timeout(Duration::from_secs(5))
             .tcp_keepalive(Some(Duration::from_secs(10)))
             .connect()
@@ -70,16 +55,34 @@ impl IotHubServiceConn {
             Err(_) => false,
         }
     }
+    // auth client to send requests to auth service
+    pub async fn get_auth_client(&self) -> Option<AuthServiceClient<Channel>> {
+        Some(AuthServiceClient::new(self.channel.clone()))
+    }
+
+    // data client to send requests to data service
+    pub async fn get_data_client(&self) -> Option<DataServiceClient<Channel>> {
+        Some(DataServiceClient::new(self.channel.clone()))
+    }
+
+    // commands client to send requests to commands service
+    pub async fn get_commands_client(&self) -> Option<CommandServiceClient<Channel>> {
+        Some(CommandServiceClient::new(self.channel.clone()))
+    }
+    // closes all the connects
+    pub async fn cleanup(&self) {
+        info!("IotHubService connection closed")
+    }
 }
 
 pub struct IotHubServiceConnPool {
     connections: Arc<RwLock<Vec<IotHubServiceConn>>>,
-    lastConnIndex: Arc<RwLock<usize>>,
+    last_conn_index: AtomicUsize,
 }
 
 impl IotHubServiceConnPool {
     // initiates the connection pool
-    pub async fn new(addr: &str, size: usize) -> Result<Self, tonic::transport::Error> {
+    pub async fn new(addr: &str, size: usize) -> Result<Arc<Self>, tonic::transport::Error> {
         let mut vec = Vec::with_capacity(size);
         for _ in 0..size {
             match IotHubServiceConn::connect(addr).await {
@@ -89,22 +92,24 @@ impl IotHubServiceConnPool {
                 }
             }
         }
-        return Ok(Self {
+        let pool = Arc::new(Self {
             connections: Arc::new(RwLock::new(vec)),
-            lastConnIndex: Arc::new(RwLock::new(0)),
+            last_conn_index: AtomicUsize::new(0),
         });
+        // spawing connections health checker
+        tokio::spawn(pool.clone().spawn_health_checker());
+        return Ok(pool);
     }
 
     // channel is the core which holds connection between both services
     async fn get_channel(&self) -> Option<Channel> {
         let conns = self.connections.read().await;
-        if conns.is_empty() {
+        let len = conns.len();
+        if len == 0 {
             return None;
         }
-        let mut idx = self.lastConnIndex.write().await;
-        let chan = conns[*idx].channel.clone();
-        *idx = (*idx + 1) % conns.len();
-        Some(chan)
+        let idx = self.last_conn_index.fetch_add(1, Ordering::Relaxed) % len;
+        Some(conns[idx].channel.clone())
     }
 
     // auth client to send requests to auth service
@@ -123,17 +128,12 @@ impl IotHubServiceConnPool {
     }
 
     // health checker to check health of each connection in the pool
-    async fn spawn_health_checker(self: Arc<Self>, shutdown: Arc<Notify>) {
+    pub async fn spawn_health_checker(self: Arc<Self>) {
         let mut interval = time::interval(Duration::from_secs(30));
         loop {
             select! {
                 _ = interval.tick() => {
                     self.check_and_reconnect().await;
-                }
-                _ = shutdown.notified() => {
-                    info!("Connection health checker shutting down gracefully");
-                    // self.cleanup().await;
-                    break;
                 }
             }
         }

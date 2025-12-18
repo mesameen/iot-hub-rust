@@ -1,12 +1,17 @@
 [common]
-app_name = "iot-hub-rust"
-parser_type = "GENERIC"
+app_name = "iot-hub"
+pod_name = "iot-hub"
+parser_type = "generic"
+pubsub_name = "nats"
+cache_name = "redis"
+is_auth_enabled = true
+iot_hub_service_name = "persist"
 
 [server]
-address = "localhost:8080"
+address = "localhost:8090"
 read_buffer_size = 4096
 idle_timeout_secs = 30
-max_clients = 100000
+max_clients = 10000
 
 [events]
 channel_capacity = 100
@@ -17,6 +22,20 @@ format = "json"
 
 [iot_hub_service]
 address = "http://localhost:9011"
-no_of_connections = 1
+no_of_connections = 5
 pool_enabled = false
-is_local = false
+
+[nats]
+address = "nats://127.0.0.1:4222"
+auth = "SUADMBDHV3CK333NIZA6JUJ5YQ4X74SUXL5ZBPVBGZA723USIIMVHWIYQY"
+commands_subject = "iot.device.{pod}.commands"
+stream_name = "iot-hub"
+location_raw_subject = "iot.device.{partition}.location.raw"
+commands_response_subject = "iot.device.{imei}.commands.response"
+no_of_partions = 2
+
+[redis]
+address = "redis://localhost:6379"
+registered_devices = "iot-registered-devices"
+pending_commands_prefix = "iot-device-commands"
+device_listener_map = "iot-device-listener-map"

@@ -22,6 +22,14 @@ async-trait = "0.1.89"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 tokio-stream = "0.1.17"
+crc = "3.3.0"
+dashmap = "6.1.0"
+async-nats = "0.43.1"
+fred = "10.1.0"
+crc32fast = "1.5.0"
+crc16 = "0.4.0"
+# iot-hub-protos = { git = "ssh://git@bitbucket.org/wiot360/iot-hub-protos.git", tag = "v1.0.2"}
+# https://bitbucket.org/wiot360/iot-hub-service/commits/16fd41e7c4c7f413fb1a2b260a8993bad749468a
 
 [build-dependencies]
 tonic-prost-build = "0.14.2"

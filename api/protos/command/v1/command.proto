@@ -2,15 +2,18 @@ syntax="proto3";
 
 package iot.command.v1;
 
-import "google/protobuf/empty.proto";
 import "api/protos/common/v1/types.proto";
+
+message StreamCommandsRequest {
+    string listener_name=1;
+}
 
 message StreamCommandsResponse {
     iot.common.v1.RegisteredDevice reg_data=1;
 }
 
 message GetCommandRequest {
-    string device_id=1;
+    string imei=1;
     iot.common.v1.Command Command=2;
 }
 
@@ -19,7 +22,16 @@ message GetCommandsResponse {
     repeated iot.common.v1.Command commands=2;
 }
 
+message UpdateCommandRequest {
+    iot.common.v1.Command Command=1;    
+}
+
+message UpdateCommandResponse {
+    bool sucess = 1;
+}
+
 service CommandService {
-    rpc StreamCommands(google.protobuf.Empty) returns (stream GetCommandsResponse);
+    rpc StreamCommands(StreamCommandsRequest) returns (stream GetCommandsResponse);
     rpc GetCommands(GetCommandRequest) returns (GetCommandsResponse);
+    rpc UpdateCommand(UpdateCommandRequest) returns (UpdateCommandResponse);
 }
